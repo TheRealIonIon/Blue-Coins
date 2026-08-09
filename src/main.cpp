@@ -12,16 +12,8 @@ class $modify(MyPlayLayer, PlayLayer) {
         std::vector<GameObject*> m_coinArr;
     };
 
-    bool isRobtop(GJGameLevel* level) {
-        int levelID = level->m_levelID.value();
-        if (levelID > 0 && levelID < 50) return true;
-        if (levelID >= 1001 && levelID <= 1003) return true;
-        if (levelID >= 4001 && levelID <= 4003) return true;
-        return levelID >= 5001 && levelID <= 5004 || levelID == 3001;
-    }
-
     bool hasCoin(int n) {
-        if (m_level->m_levelID == 0) {
+        if (m_level->m_levelType == GJLevelType::Editor) {
             switch (n) {
                 case 1: return m_level->m_firstCoinVerified;
                 case 2: return m_level->m_secondCoinVerified;
@@ -33,13 +25,13 @@ class $modify(MyPlayLayer, PlayLayer) {
         auto statsMng = GameStatsManager::sharedState();
         if (!coinKey || !statsMng) return false;
 
-        if (isRobtop(m_level)) return statsMng->hasSecretCoin(coinKey);
+        if (m_level->m_levelType == GJLevelType::Main) return statsMng->hasSecretCoin(coinKey);
         return statsMng->hasUserCoin(coinKey) || statsMng->hasPendingUserCoin(coinKey);
     }
 
     // Part of the re-used RL code (more info below)
     void updateCoins() {
-        std::string coinType = isRobtop(m_level) ? "Secret" : "User";
+        std::string coinType = m_level->m_levelType == GJLevelType::Main ? "Secret" : "User";
         int coinCount = m_fields->m_coinArr.size();
 
         for (int i = 0; i < coinCount; i++) {
@@ -106,7 +98,7 @@ class $modify(EndLevelLayer) {
 		EndLevelLayer::customSetup();
 
         auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
-        auto isRobtop = playLayer->isRobtop(playLayer->m_level);
+        auto isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
 
 		auto mainLayer = this->getChildByID("main-layer");
         playLayer->updateCoins();
@@ -116,15 +108,16 @@ class $modify(EndLevelLayer) {
 		for (int i = 1; i <= 3; i++) {
 			auto coinNode = fmt::format("coin-{}-sprite", i);
 			auto blueNode = fmt::format("blue-{}-sprite", i);
+            if (!playLayer->m_fields->m_coinPicks[i-1]) continue;
 			
-            if (playLayer->m_fields->m_coinPicks[i-1]) {
-                if (auto oldSpr = mainLayer->getChildByID(coinNode)) {
-                    typeinfo_cast<CCSprite*>(oldSpr)->setColor({ 255, 255, 255 });
-                    auto newSpr = CCSprite::createWithSpriteFrameName(frameName);
-                    newSpr->setPosition(oldSpr->getPosition());
-                    mainLayer->addChild(newSpr, 10);
-                    newSpr->setID(blueNode);
-                }
+            if (auto oldSpr = typeinfo_cast<CCSprite*>(mainLayer->getChildByID(coinNode))) {
+                // Color the outline of bronze coins, which are behind blue ones
+                oldSpr->setColor({ 255, 255, 255 });
+
+                auto newSpr = CCSprite::createWithSpriteFrameName(frameName);
+                newSpr->setPosition(oldSpr->getPosition());
+                mainLayer->addChild(newSpr, 10);
+                newSpr->setID(blueNode);
             }
 		}
 	}
@@ -145,7 +138,7 @@ class $modify(CCSprite) {
     void setDisplayFrame(CCSpriteFrame* newFrame) {
         if (this->getID() == "blue-coin"_spr) {
             auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
-            bool isRobtop = playLayer->isRobtop(playLayer->m_level);
+            bool isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
             std::string coinType = isRobtop ? "Secret" : "User";
 
             if (!newFrame) newFrame = getFrameByName(isRobtop ? "SecretCoin1.png"_spr : "UserCoin1.png"_spr);
