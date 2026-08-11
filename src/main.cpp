@@ -1,10 +1,45 @@
 #include <Geode/Geode.hpp>
+#include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/EndLevelLayer.hpp>
 
-#define getFrameByName CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName
+#define isEnabled Mod::get()->getSettingValue<bool>
+#define getFrameByName CCSpriteFrameCache::get()->spriteFrameByName
 
 using namespace geode::prelude;
+
+/*
+    Code adapted from Rated Layouts mod, with ArcticWoof's approval:
+    https://github.com/RatedLayouts/RatedLayouts/blob/main/src/hook/GameObjectCoin.cpp
+
+    The code is re-used (and optimized) in MyPlayLayer::updateCoins() function and CCSprite and GameObject hooks
+*/
+
+class $modify(CCSprite) {
+    void setDisplayFrame(CCSpriteFrame* newFrame) {
+        if (this->getID() == "blue-coin"_spr) {
+            bool isRobtop = PlayLayer::get()->m_level->m_levelType == GJLevelType::Main;
+            std::string coinType = isRobtop ? "Secret" : "User";
+
+            if (!newFrame) {
+                newFrame = getFrameByName(isRobtop ? "SecretCoin1.png"_spr : "UserCoin1.png"_spr);
+                CCSprite::setDisplayFrame(newFrame);
+                return;
+            }
+            
+            for (int i = 1; i <= 4; i++) {
+                std::string coinName = fmt::format("{}Coin{}.png"_spr, coinType, i);
+                auto coinFrame = getFrameByName(coinName.c_str());
+
+                if (coinFrame && coinFrame->getTexture() == newFrame->getTexture()) {
+                    CCSprite::setDisplayFrame(newFrame);
+                    break;
+                }
+            }
+        } else CCSprite::setDisplayFrame(newFrame);
+    }
+};
 
 class $modify(MyPlayLayer, PlayLayer) {
     struct Fields {
@@ -29,7 +64,6 @@ class $modify(MyPlayLayer, PlayLayer) {
         return statsMng->hasUserCoin(coinKey) || statsMng->hasPendingUserCoin(coinKey);
     }
 
-    // Part of the re-used RL code (more info below)
     void updateCoins() {
         std::string coinType = m_level->m_levelType == GJLevelType::Main ? "Secret" : "User";
         int coinCount = m_fields->m_coinArr.size();
@@ -71,6 +105,7 @@ class $modify(MyPlayLayer, PlayLayer) {
 
     void setupHasCompleted() {
         PlayLayer::setupHasCompleted();
+        if (!isEnabled("mod-enable")) return;
 
         for (auto* gameObj : CCArrayExt<GameObject*>(this->m_objects)) {
             if (gameObj->m_objectID == 142 || gameObj->m_objectID == 1329) {
@@ -79,13 +114,13 @@ class $modify(MyPlayLayer, PlayLayer) {
             }
         }
 
+        // Fixed coin order
         std::sort(
-            m_fields->m_coinArr.begin(), 
-            m_fields->m_coinArr.end(),
-            [](GameObject* a, GameObject* b) {
-                float ax = a->getPositionX(), ay = a->getPositionY();
-                float bx = b->getPositionX(), by = b->getPositionY();
-                return (ax * ax + ay * ay) < (bx * bx + by * by);
+            m_fields->m_coinArr.begin(), m_fields->m_coinArr.end(),
+            [](GameObject* coinOne, GameObject* coinTwo) {
+                auto effectOne = typeinfo_cast<EffectGameObject*>(coinOne);
+                auto effectTwo = typeinfo_cast<EffectGameObject*>(coinTwo);
+                return effectOne->m_secretCoinID < effectTwo->m_secretCoinID;
             }
         );
         
@@ -93,77 +128,10 @@ class $modify(MyPlayLayer, PlayLayer) {
     }
 };
 
-class $modify(EndLevelLayer) {
-	void customSetup() {
-		EndLevelLayer::customSetup();
-
-        auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
-        auto isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
-
-		auto mainLayer = this->getChildByID("main-layer");
-        playLayer->updateCoins();
-
-        const char* frameName = isRobtop ? "SecretCoin1.png"_spr : "UserCoin1.png"_spr;
-
-		for (int i = 1; i <= 3; i++) {
-			auto coinNode = fmt::format("coin-{}-sprite", i);
-			auto blueNode = fmt::format("blue-{}-sprite", i);
-            if (!playLayer->m_fields->m_coinPicks[i-1]) continue;
-			
-            if (auto oldSpr = typeinfo_cast<CCSprite*>(mainLayer->getChildByID(coinNode))) {
-                // Color the outline of bronze coins, which are behind blue ones
-                oldSpr->setColor({ 255, 255, 255 });
-
-                auto newSpr = CCSprite::createWithSpriteFrameName(frameName);
-                newSpr->setPosition(oldSpr->getPosition());
-                mainLayer->addChild(newSpr, 10);
-                newSpr->setID(blueNode);
-            }
-		}
-	}
-};
-
-/*
-    Code adapted from Rated Layouts mod, with ArcticWoof's approval:
-    https://github.com/RatedLayouts/RatedLayouts/blob/main/src/hook/GameObjectCoin.cpp
-
-    EffectGameObject hook has been integrated into PlayLayer hooks to modify all coins at once
-    The code may be reorganized in future updates (minor changes only)
-*/
-
-#include <Geode/modify/CCSprite.hpp>
-#include <Geode/modify/GameObject.hpp>
-
-class $modify(CCSprite) {
-    void setDisplayFrame(CCSpriteFrame* newFrame) {
-        if (this->getID() == "blue-coin"_spr) {
-            auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
-            bool isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
-            std::string coinType = isRobtop ? "Secret" : "User";
-
-            if (!newFrame) newFrame = getFrameByName(isRobtop ? "SecretCoin1.png"_spr : "UserCoin1.png"_spr);
-
-            for (int i = 1; i <= 4; i++) {
-                std::string coinName = fmt::format("{}Coin{}.png"_spr, coinType, i);
-                auto coinFrame = getFrameByName(coinName.c_str());
-
-                if (coinFrame && coinFrame == newFrame) {
-                    CCSprite::setDisplayFrame(newFrame);
-                    return;
-                }
-            }
-
-            return;
-        }
-
-        CCSprite::setDisplayFrame(newFrame);
-    }
-};
-
 class $modify(GameObject) {
     void playDestroyObjectAnim(GJBaseGameLayer* gameLayer) {
         if (m_objectID == 142 || m_objectID == 1329) {
-            if (gameLayer->m_isEditor || !this->isVisible()) {
+            if (gameLayer->m_isEditor || !this->isVisible() || !isEnabled("mod-enable")) {
                 GameObject::playDestroyObjectAnim(gameLayer);
                 return;
             }
@@ -230,4 +198,33 @@ class $modify(GameObject) {
 
         GameObject::playDestroyObjectAnim(gameLayer);
     }
+};
+
+class $modify(EndLevelLayer) {
+	void customSetup() {
+		EndLevelLayer::customSetup();
+        if (!isEnabled("mod-enable")) return;
+
+        auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
+        auto isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
+
+		auto mainLayer = this->getChildByID("main-layer");
+        if (isEnabled("restart-fix")) playLayer->updateCoins();
+        const char* frameName = isRobtop ? "SecretCoin1.png"_spr : "UserCoin1.png"_spr;
+
+		for (int i = 1; i <= 3; i++) {
+            if (!playLayer->m_fields->m_coinPicks[i-1]) continue;
+			auto coinNode = fmt::format("coin-{}-sprite", i);
+			auto blueNode = fmt::format("blue-coin-{}"_spr, i);
+			
+            if (auto oldSpr = typeinfo_cast<CCSprite*>(mainLayer->getChildByID(coinNode))) {
+                auto newSpr = CCSprite::createWithSpriteFrameName(frameName);
+                newSpr->setPosition(oldSpr->getPosition());
+                oldSpr->setColor({ 255, 255, 255 });
+
+                mainLayer->addChild(newSpr, 10);
+                newSpr->setID(blueNode);
+            }
+		}
+	}
 };

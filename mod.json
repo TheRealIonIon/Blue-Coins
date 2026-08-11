@@ -8,7 +8,7 @@
 	},
 	"id": "ionion.bluecoins",
 	"name": "Blue Coins",
-	"version": "v1.0.1",
+	"version": "v1.0.2",
 	"developer": "Ion Ion",
 	"description": "Geode mod that replaces the collected coin frames with blue ones",
 	"tags": ["universal", "customization", "enhancement", "offline"],
@@ -27,5 +27,18 @@
 		"sprites": [
 			"res/prev/*.png"
 		]
+	},
+	"settings": {
+		"mod-enable": {
+			"name": "Enable Mod",
+			"type": "bool",
+			"default": true
+		},
+		"restart-fix": {
+			"name": "Restart Fix",
+			"description": "When restarting a level right after completing it, collected coins keep their uncollected look. This setting applies the blue coin effect to those coins as well.",
+			"type": "bool",
+			"default": true
+		}
 	}
 }
