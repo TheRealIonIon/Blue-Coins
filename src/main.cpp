@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/EndLevelLayer.hpp>
 
@@ -114,9 +115,7 @@ class $modify(MyPlayLayer, PlayLayer) {
             }
         }
 
-        // Fixed coin order
-        std::sort(
-            m_fields->m_coinArr.begin(), m_fields->m_coinArr.end(),
+        std::sort(m_fields->m_coinArr.begin(), m_fields->m_coinArr.end(),
             [](GameObject* coinOne, GameObject* coinTwo) {
                 auto effectOne = typeinfo_cast<EffectGameObject*>(coinOne);
                 auto effectTwo = typeinfo_cast<EffectGameObject*>(coinTwo);
@@ -125,6 +124,43 @@ class $modify(MyPlayLayer, PlayLayer) {
         );
         
         this->updateCoins();
+    }
+};
+
+class $modify(PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        if (isEnabled("pause-menu")) {
+            auto playLayer = static_cast<MyPlayLayer*>(PlayLayer::get());
+            if (playLayer->m_level->m_levelType == GJLevelType::Editor) return;
+
+            auto bottomMenu = m_mainLayer->getChildByID("bottom-button-menu");
+            if (!bottomMenu) return;
+
+            auto coinMenu = bottomMenu->getChildByID("coin-container");
+            if (!coinMenu) return;
+
+            if (playLayer->m_level->m_coins == 0 || coinMenu->getChildrenCount() == 0) return;
+
+            bool isRobtop = playLayer->m_level->m_levelType == GJLevelType::Main;
+            std::string frameName = isRobtop ? "SecretCoinT.png"_spr : "UserCoinT.png"_spr;
+            auto blueFrame = CCSprite::createWithSpriteFrameName(frameName.c_str());
+
+            auto coinFrame = blueFrame->displayFrame();
+            if (!coinFrame) return;
+
+            for (int i = 0; i < coinMenu->getChildrenCount(); i++) {
+                if (playLayer->hasCoin(i + 1) && playLayer->m_fields->m_coinPicks[i]) {
+                    auto coinID = fmt::format("coin-{}", i + 1);
+                    auto coinObj = coinMenu->getChildByID(coinID);
+                    auto coinSpr = typeinfo_cast<CCSprite*>(coinObj);
+                    if (coinSpr) coinSpr->setDisplayFrame(coinFrame);
+                }
+            }
+
+            coinMenu->updateLayout();
+        }
     }
 };
 

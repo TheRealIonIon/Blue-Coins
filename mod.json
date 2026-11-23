@@ -1,10 +1,10 @@
 {
-	"geode": "5.6.0",
+	"geode": "6.0.0-beta.1",
 	"gd": {
-		"win": "2.2081",
-		"android": "2.2081",
-		"mac": "2.2081",
-		"ios": "2.2081"
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
 	},
 	"id": "ionion.bluecoins",
 	"name": "Blue Coins",
@@ -37,6 +37,12 @@
 		"restart-fix": {
 			"name": "Restart Fix",
 			"description": "When restarting a level right after completing it, collected coins keep their uncollected look. This setting applies the blue coin effect to those coins as well.",
+			"type": "bool",
+			"default": true
+		},
+		"pause-menu": {
+			"name": "Pause Menu Support",
+			"description": "Show the collected blue coins in the Pause Layer coin menu",
 			"type": "bool",
 			"default": true
 		}
