@@ -8,7 +8,7 @@
 	},
 	"id": "ionion.bluecoins",
 	"name": "Blue Coins",
-	"version": "v1.0.2",
+	"version": "v1.0.3",
 	"developer": "Ion Ion",
 	"description": "Geode mod that replaces the collected coin frames with blue ones",
 	"tags": ["universal", "customization", "enhancement", "offline"],
